@@ -14,8 +14,10 @@ from dlens.agents._model_design import ModelDesignAgent, ModelDesignReport
 from dlens.agents._scripted_model_design import make_scripted_model_design_model
 from dlens.schemas._model_design import (
     ArchFamily,
+    ArchitectureSpec,
     DatasetCharacteristics,
     TaskType,
+    TrainingConfig,
     characteristics_from_sim_outputs,
 )
 from dlens.schemas._simulation import SimConfig, SimOutput, SubstructureType
@@ -220,3 +222,36 @@ def test_custom_name_with_explicit_depths_is_accepted():
     assert result.output.architecture.name == "my_custom_net"
     assert result.output.architecture.depths == [1, 1]
     assert calls == ["my_custom_net"]
+
+
+@pytest.mark.parametrize(
+    "schema, kwargs, field",
+    [
+        (ArchitectureSpec, {"depth": [1, 1], "width": [16, 32]}, "depth"),
+        (TrainingConfig, {"lr": 1e-2}, "lr"),
+        (TrainingConfig, {"patience": 5}, "patience"),
+    ],
+)
+def test_unknown_field_is_rejected(schema, kwargs, field) -> None:
+    ch = DatasetCharacteristics(image_shape=(64, 64), num_classes=3, num_samples=30)
+    slot = "architecture" if schema is ArchitectureSpec else "training_config"
+    with pytest.raises(ValidationError) as exc:
+        schema(**recommend_baseline(ch)[slot], **kwargs)
+    assert field in _error_locs(exc.value)
+
+
+def test_misspelled_depths_get_a_retry():
+    # Dropped silently, they would train the full-size preset instead.
+    ch = DatasetCharacteristics(image_shape=(150, 150), num_classes=3, num_samples=30)
+    calls = []
+
+    def respond(messages, info):
+        keys = ("depths", "widths") if calls else ("depth", "width")
+        calls.append(keys)
+        out = {"message": "m", "reasoning": "r", **recommend_baseline(ch)}
+        out["architecture"].update(zip(keys, ([1, 1], [16, 32])))
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, out)])
+
+    result = asyncio.run(ModelDesignAgent(model=FunctionModel(respond)).design(ch))
+    assert result.output.architecture.depths == [1, 1]
+    assert len(calls) == 2

@@ -11,7 +11,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dlens.schemas._simulation import SimOutput
 
@@ -85,6 +85,9 @@ class ArchitectureSpec(BaseModel):
     inside that space.
     """
 
+    # A misspelled field (e.g. ``depth``) is an error instead of a silent default.
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(description="Concrete architecture label, e.g. 'resnet18' or 'cnn_s3w64'.")
     family: ArchFamily = Field(description="Architecture family.")
     input_shape: tuple[
@@ -138,6 +141,8 @@ class ArchitectureSpec(BaseModel):
 
 class TrainingConfig(BaseModel):
     """Training hyperparameters (the ``training_config`` slot)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     loss: Literal["cross_entropy", "mse"] = Field(
         description="Loss function ('cross_entropy' or 'mse')."
